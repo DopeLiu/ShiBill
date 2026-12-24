@@ -60,6 +60,7 @@ import com.shibill.app.ui.components.SectionTitle
 import com.shibill.app.ui.nav.Routes
 import com.shibill.app.ui.theme.AmountStyle
 import com.shibill.app.ui.theme.AppSpacing
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -233,10 +234,14 @@ fun StatsScreen(navController: NavHostController) {
 
 @Composable
 private fun TrendChart(points: List<TrendPoint>, modifier: Modifier = Modifier) {
+    // 首帧 state.trend 可能为空：Vico 的格式化器不允许返回空字符串，此时只占位、不渲染图表
+    if (points.isEmpty()) {
+        Spacer(modifier)
+        return
+    }
     val modelProducer = remember { CartesianChartModelProducer() }
 
     LaunchedEffect(points) {
-        if (points.isEmpty()) return@LaunchedEffect
         modelProducer.runTransaction {
             lineSeries {
                 series(
@@ -249,7 +254,7 @@ private fun TrendChart(points: List<TrendPoint>, modifier: Modifier = Modifier) 
 
     val bottomFormatter = remember(points) {
         CartesianValueFormatter { _, value, _ ->
-            points.getOrNull(value.toInt())?.label.orEmpty()
+            points.getOrNull(value.roundToInt())?.label ?: points.first().label
         }
     }
 

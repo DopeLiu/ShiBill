@@ -15,10 +15,10 @@ android {
         applicationId = "com.shibill.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        // 测试版 0.1.4：正式发布前保持 0.x；检查更新（GithubReleaseChecker）按点分数字比较，
+        versionCode = 6
+        // 测试版 0.1.5：正式发布前保持 0.x；检查更新（GithubReleaseChecker）按点分数字比较，
         // 如需 alpha/beta 后缀需先扩展其比较逻辑。每次分发新测试包递增 versionCode。
-        versionName = "0.1.4"
+        versionName = "0.1.5"
     }
 
     signingConfigs {

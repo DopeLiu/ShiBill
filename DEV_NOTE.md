@@ -80,7 +80,7 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # 每个新 shell 都要设
 
 ./gradlew :app:assembleDebug        # 打 debug 包 → app/build/outputs/apk/debug/app-debug.apk
-./gradlew :app:testDebugUnitTest    # 跑 67 个单元测试
+./gradlew :app:testDebugUnitTest    # 跑 85 个单元测试
 python tools/contrast_audit.py      # 配色对比度验收（12 项，必须全 PASS、退出码 0）
 ./gradlew :app:assembleRelease      # 正式包（需要 keystore.properties，见 §10.4）
 ```
@@ -119,16 +119,18 @@ app/src/main/java/com/shibill/app/
 │   ├── CapturePipeline.kt                   核心管道：解析→分类→去重→落库
 │   ├── CaptureBus.kt                        内存事件总线（Service → UI）
 │   ├── CaptureNotifier.kt                   记账提醒通知（待确认/失败/已入账）
+│   ├── ListenerState.kt                     监听服务连接状态（进程内 StateFlow）
 │   └── PendingStore.kt                      待确认账单的内存暂存区
 ├── parse/                     【解析层】纯 Kotlin，无 android.* 依赖，可纯 JVM 单测
 │   ├── RuleEngine.kt                        正则规则引擎
+│   ├── PaymentHint.kt                       解析失败时的「疑似支付」判定（金额 + 支付关键词）
 │   ├── Classifier.kt                        关键词分类器
 │   ├── Deduplicator.kt                      去重指纹（SHA-1）
 │   └── model/                               BillType / BillSource / Rule / RawEvent / ParsedBill
 ├── data/
 │   ├── db/                    【数据层】Room
 │   │   ├── Entities.kt                      4 张表的实体定义
-│   │   ├── AppDatabase.kt                   数据库 + 3 个迁移
+│   │   ├── AppDatabase.kt                   数据库 + 6 个迁移（v1 → v7）
 │   │   ├── *Dao.kt                          4 个 DAO
 │   │   ├── BillWriter.kt                    统一写入入口（带去重）
 │   │   └── SeedData.kt                      预置分类与内置规则
@@ -139,12 +141,13 @@ app/src/main/java/com/shibill/app/
 ├── ui/
 │   ├── nav/AppNavHost.kt      路由表 + 底部导航栏
 │   ├── home/ stats/ settings/ rules/ confirm/ onboard/   各页面 Screen + ViewModel
+│   ├── diagnostics/DiagnosticsScreen.kt      捕获诊断页（监听状态 + 最近 raw_events）
 │   ├── components/            共享组件（BillRow / GroupCard / SectionTitle / …）
 │   └── theme/                 设计令牌（颜色、字号、间距、圆角、动效）
-└── util/                      AmountFormat / TimeUtils / Constants
+└── util/                      AmountFormat / TimeUtils / Constants / RomCompat
 
-app/src/test/java/com/shibill/app/   单元测试（67 个用例）
-app/schemas/                         Room schema 历史（1~4.json，迁移比对依赖，勿删）
+app/src/test/java/com/shibill/app/   单元测试（85 个用例）
+app/schemas/                         Room schema 历史（1~4.json 与 7.json，迁移比对依赖，勿删；5/6 中间快照未保留）
 tools/contrast_audit.py             配色对比度验收脚本
 ```
 
@@ -171,7 +174,7 @@ CapturePipeline.process(RawEvent)                             ← 核心管道
   │    ├─ 门禁②：规则包名必须与通知包名**精确相等**
   │    └─ 取出金额、(可选)方向、(可选)商户 → ParsedBill
   ├─ 解析失败?
-  │    ├─ rawText 含「疑似支付」关键词 → 写 raw_events + 弹「手动补记」通知
+  │    ├─ PaymentHint.looksLikePayment(rawText)（金额形态 + 剥离品牌词后的支付关键词）→ 写 raw_events + 弹「手动补记」通知
   │    └─ 否则静默丢弃（聊天通知在此被挡掉，避免骚扰）
   ├─ Classifier.classify(商户+原文) → 分类 id（未命中 = 未分类）
   ├─ 按指纹查重：已存在 → 写 raw_events(重复) 后结束
@@ -199,30 +202,35 @@ CapturePipeline.process(RawEvent)                             ← 核心管道
 | `rules` | 解析规则 | `name`、`app_package`、`pattern`、`priority`、`enabled`、`built_in` |
 | `raw_events` | 原始事件审计 | `raw_text`、`fingerprint`、`parsed_ok`、`created_at` |
 
-`raw_events.parsed_ok` 取值：`0` 解析失败 / `1` 解析成功 / `2` 重复丢弃（常量定义在实体伴生对象）。**这张表只写不读**，供排查问题用，7 天后自动清理（§10.3）。
+`raw_events.parsed_ok` 取值：`0` 解析失败 / `1` 解析成功 / `2` 重复丢弃（常量定义在实体伴生对象）。这张表供排查问题用，7 天后自动清理（§10.3）；「设置 → 通用 → 捕获诊断」页会只读展示最近 100 条记录。
+
+> 排查线上问题时，除了看「捕获诊断」页，也可以先看「设置 → 保活设置」里的「通知使用权」状态：若显示「已开启，但监听服务未连接」，说明通知根本没有进入解析管道，问题在系统绑定/保活层，而不是规则或文案。
 
 ### 6.2 数据库版本与迁移（重要）
 
-`AppDatabase` 当前版本 **4**，注册了三个迁移：
+`AppDatabase` 当前版本 **7**，注册了六个迁移：
 
 | 迁移 | 做了什么 |
 | --- | --- |
 | `MIGRATION_1_2` | 预置分类改名（「餐饮美食」→「餐饮」等），只改数据不改结构 |
 | `MIGRATION_2_3` | 删除「无障碍截屏识别」通道的遗留数据：把历史 `source='SCREENSHOT'` 改写为 `MANUAL`，删掉空包名的内置规则 |
 | `MIGRATION_3_4` | 放宽 2 条**微信**内置正则（原因见 §8.5） |
+| `MIGRATION_4_5` | 互换「理财」与「其他收入」的排序（14 / 15），只改数据 |
+| `MIGRATION_5_6` | 新增「服饰」「数码」两个分类并整体后移通讯及之后的排序；「日用」「娱乐」图标换为 `toilet_paper` / `sports_esports` |
+| `MIGRATION_6_7` | 新增「支付宝交易提醒」内置规则（`一笔 X 元(的)支出/收入`，优先级 100），按 `built_in + name` 去重插入 |
 
 **两条铁律**：
 
 1. **改动内置规则 / 预置数据，必须配一个迁移。** 因为 `SeedData.seedIfEmpty()` **只在表为空时写入**——已安装用户表里已经有数据，永远拿不到你的修改，只能靠迁移。
 2. **迁移 SQL 必须写死字面量，不得引用 `SeedData`。** 否则将来改 `SeedData` 会连带改变历史迁移的行为，造成不可预期的数据损坏。
 
-每次改版本号并编译后，KSP 会自动在 `app/schemas/` 生成新的 `N.json`。**这个目录要入库**（迁移比对依赖它）。
+每次改版本号并编译后，KSP 会自动在 `app/schemas/` 生成新的 `N.json`。**这个目录要入库**（迁移比对依赖它）。当前仓库只保留了 `1~4.json` 与最终的 `7.json`，`5.json` / `6.json` 的中间快照在源码丢失期间未能恢复，不要再删已有文件。
 
 ### 6.3 预置数据
 
-`SeedData.kt` 里有 17 个分类 + 4 条内置解析规则，在 App 启动时（`ShiBillApp.onCreate`）幂等写入。
+`SeedData.kt` 里有 19 个分类 + 5 条内置解析规则，在 App 启动时（`ShiBillApp.onCreate`）幂等写入。
 
-- 分类按 `sort_order` 决定显示顺序；`incomeCategoryNames = {工资, 退款, 其他收入, 理财}` 用来判定分类属于收入还是支出（确认页据此过滤可选分类）。
+- 分类按 `sort_order` 决定显示顺序（餐饮、购物、交通、日用、服饰、通讯、数码、居住、娱乐、医疗、教育、礼金、宠物、其他支出、工资、退款、理财、其他收入、未分类）；`incomeCategoryNames = {工资, 退款, 其他收入, 理财}` 用来判定分类属于收入还是支出（确认页据此过滤可选分类）。
 - `Classifier.UNCATEGORIZED_NAME = "未分类"` 是收支共用的兜底分类。
 
 ### 6.4 统一写入入口
@@ -260,7 +268,7 @@ CapturePipeline.process(RawEvent)                             ← 核心管道
 3. 查重（按指纹）→ **先写 `raw_events` 审计记录，再决定是否跳过**，保证「重复」这件事本身有迹可循。
 4. 读 `settingsStore.autoCommit` 分流：入库 or 暂存待确认。
 
-`handleUnparsed` 里有个**降噪门槛**：只有 `Constants.PAYMENT_HINT_KEYWORDS`（支付/付款/收款/扣款…）命中才提示手动补记。否则微信聊天这类通知会造成通知骚扰和审计噪声。
+`handleUnparsed` 里有个**降噪门槛**：`PaymentHint.looksLikePayment(rawText)` 为真时才提示手动补记。它要求文本既有**金额形态**（`¥12.34` / `12.34元`），又在**剥离品牌词（微信支付 / 支付宝）后**命中 `Constants.PAYMENT_HINT_KEYWORDS`（支付/付款/收款/扣款…）之一。这样「微信支付已更新」类通知不会触发提醒，也不会写入 raw_events 噪声。
 
 ### 7.3 事件总线与通知
 
@@ -323,9 +331,9 @@ CapturePipeline.process(RawEvent)                             ← 核心管道
 
 另外，服务只读了 `EXTRA_TITLE` / `EXTRA_TEXT` / `EXTRA_BIG_TEXT`，**没有读** `EXTRA_SUB_TEXT` 和 `EXTRA_TEXT_LINES`（InboxStyle 多行摘要）。如果发现某些通知读不到内容，可以从这里排查。
 
-### 8.5 四条内置规则（写法刻意不同，不是笔误）
+### 8.5 五条内置规则（写法刻意不同，不是笔误）
 
-`SeedData.rules` 中的 4 条：
+`SeedData.rules` 中的 5 条：
 
 | 名称 | 包名 | 优先级 | pattern |
 | --- | --- | --- | --- |
@@ -333,10 +341,13 @@ CapturePipeline.process(RawEvent)                             ← 核心管道
 | 支付宝收款 | com.eg.android.AlipayGphone | 101 | `(?<direction>收款\|到账)[¥￥]?(?<amount>[\d,]+\.?\d*)` |
 | 微信支付通知 | com.tencent.mm | 100 | `微信支付[：:]?\s*(?:(?<direction>已支付\|已付款\|成功支付\|支付成功\|付款成功\|已收款\|成功收款\|收款成功)\s*)?[¥￥]?\s*(?<amount>[\d,]+\.?\d*)` |
 | 支付宝支付通知 | com.eg.android.AlipayGphone | 100 | `(?:支付宝\|支付宝付款\|支付成功)[：:]?\s*[¥￥]?(?<amount>[\d,]+\.?\d*)` |
+| 支付宝交易提醒 | com.eg.android.AlipayGphone | 100 | `一笔\s*[¥￥]?\s*(?<amount>[\d,]+\.?\d*)\s*元\s*(?:的)?\s*(?<direction>支出\|收入)` |
 
 **为什么微信规则的冒号必须写成可选 `[：:]?`**：旧写法 `微信支付[：:]` 把冒号写死，而真实通知是「标题行 + 正文行」结构（`微信支付\n已支付¥10.00`），换行处没有冒号 → 整笔解析失败、永不入账。这就是 `MIGRATION_3_4` 存在的原因。
 
 **为什么支付宝规则不动**：它的冒号本来就是可选的，锚点集合已覆盖已知形态。这正好与微信形成对照——**微信会漏、支付宝不漏，根因就在冒号是否可选**。
+
+**「支付宝交易提醒」的作用**：覆盖支付宝「一笔 12.50 元的支出 / 一笔 8 元的收入」这类交易提醒文案，方向由 `direction` 捕获组（支出 / 收入）判定，优先级同为 100（排在其他支付宝规则之后）；`MIGRATION_6_7` 负责给已安装用户补上这条规则。
 
 **空白只能用 `\s*` 放宽，禁止改成 `[^\d]{0,n}` 之类的模糊跳过**，否则聊天文本里的数字会被误判入账（有单测守着这条）。
 
@@ -364,8 +375,9 @@ fingerprint = SHA1( appPackage | 金额(保留两位小数) | 商户 | occurred_
 单 Activity（`MainActivity`）+ 单 NavHost（`AppNavHost`）。
 
 - 底部导航 **3 栏**：流水（home）/ 统计（stats）/ 设置（settings）。（日历页已删除，月维度职能并入统计页。）
-- 二级页面：规则（rules）、分类关键词（categories）、确认入账（confirm）、引导（onboard）。
-- 确认页一个 `composable` 承载三种入口：`confirm`（空白手动记账）/ `confirm?billId=`（编辑）/ `confirm?pending=&raw=`（预填）。
+- 二级页面：规则（rules）、分类关键词（categories）、确认入账（confirm）、引导（onboard）、分类明细（statsDetail）、捕获诊断（diagnostics）。
+- 统计页「分类排行」右上角「查看全部」进入 `statsDetail?year=&month=&type=`（分类明细页：环形图 + 全部排行）；设置页「通用 → 捕获诊断」进入 `diagnostics`（监听服务状态 + 最近 100 条 `raw_events`）。
+- 确认页一个 `composable` 承载三种入口：`confirm`（空白手动记账）/ `confirm?billId=`（编辑）/ `confirm?pending=&raw=`（预填）。分类选择区使用 `CategoryGridLayout` 分行（每行 4 列，「未分类」占 2 列）。
 
 启动目的地由 `SettingsStore.onboarded` 决定；未完成引导则从 `onboard` 开始。
 
@@ -378,7 +390,7 @@ fingerprint = SHA1( appPackage | 金额(保留两位小数) | 商户 | occurred_
 | `Color.kt` | 品牌色 `TealPrimary #0F766E` + 4 个收支语义色 |
 | `Theme.kt` | 完整的 Material 3 亮/暗色板（35 个 color role 全覆盖） |
 | `SemanticColors.kt` | 收支语义色 `MaterialTheme.semantic.expense / .income` |
-| `CategoryPalette.kt` | 17 个分类图标 → 9 个色族 → 亮/暗两套取色 |
+| `CategoryPalette.kt` | 19 个分类图标 → 9 个色族 → 亮/暗两套取色（`toilet_paper`/`tshirt`/`camera_alt`/`sports_esports` 为 v0.1.4 新增映射） |
 | `Type.kt` | 字阶 `AppTypography` + 金额专用 `AmountStyle` |
 | `Spacing.kt` | `AppSpacing`（xs3 / sm6 / md10 / lg14 / xl16 / xxl20 / screenH14 / rowV10 / card10） |
 | `Shape.kt` | `AppShapes`（4 / 8 / 12 / 16 / 24） |
@@ -404,6 +416,7 @@ fingerprint = SHA1( appPackage | 金额(保留两位小数) | 商户 | occurred_
 | `InfoBanner` | 页面内信息条 |
 | `EmptyHint` | 空列表占位 |
 | `ConfirmDialog` | 通用确认弹窗 |
+| `CategoryIconVectors` | 手工矢量图标（`Tshirt` / `ToiletPaper`），由 `CategoryIcons.fromName` 按分类 `icon` 名映射 |
 | `PressableCard` | 按压缩放到 0.98 的卡片（**当前全项目未被引用**，属遗留死代码） |
 
 **各页面不得再写私有的分区标题或卡片容器**，一律用上面的共享组件。
@@ -433,6 +446,14 @@ fingerprint = SHA1( appPackage | 金额(保留两位小数) | 商户 | occurred_
 - M4 按压缩放（`PressableCard`）。
 - M5 统计页进度条生长。
 - M6 引导页步骤点宽度 + 内容横向滑入。
+
+### 9.6 保活设置与捕获诊断
+
+- 设置页「保活设置」分区包含三项：**通知使用权**（点击跳转系统通知使用权页）、**后台运行**（电池优化豁免）、**自启动**（按厂商跳转系统自启动页）。状态在 `LifecycleResumeEffect` 中随页面恢复刷新：通知使用权用 `NotificationManagerCompat.getEnabledListenerPackages` 判断，电池优化用 `PowerManager.isIgnoringBatteryOptimizations`，监听服务是否已连接读 `ListenerState.connected`。
+- 通知使用权副标题有三种状态：`未开启——自动记账的核心权限` / `已开启，监听服务已连接` / `已开启，但监听服务未连接，点此检查`。看到第三种状态说明授权还在但系统没有绑定监听服务，应优先排查保活与系统升级影响，而不是解析规则。
+- 引导页第二步 `StepNotification` 复用同样的保活入口（「允许自启动」「允许后台运行（关闭电池优化）」），返回 App 时同样刷新电池优化状态；跳转失败由 `RomCompat` 返回 false，页面用 Toast 提示手动设置。
+- 国产 ROM 的自启动页候选与电池优化请求封装在 `util/RomCompat.kt`（小米 / 华为 / 荣耀 / OPPO 系 / vivo / 三星 / 魅族）。
+- 「捕获诊断」页（`ui/diagnostics/DiagnosticsScreen.kt`）只读展示监听服务实时连接状态（`ListenerState`）、最近一次状态变化时间、以及最近 100 条 `raw_events`（时间、包名、解析状态、原文）；`RawEventDao.observeRecent(limit)` 提供查询。
 
 ---
 
@@ -468,6 +489,7 @@ fingerprint = SHA1( appPackage | 金额(保留两位小数) | 商户 | occurred_
   实测状态（2026-10-13）：仓库已设为 **public**，`v0.1.0` 已发布，匿名访问
   `api.github.com/repos/DopeLiu/ShiBill/releases/latest` 返回 **200**、`tag_name = v0.1.0`、
   资产 `app-release.apk`（约 12.4 MB）。检查更新链路已具备生效条件。
+  2026-12-24 更新：本地代码已补全至 `v0.1.5`（versionCode 6）并打 `v0.1.5` 标签，尚未推送；推送标签后 CI 会构建对应 Release，检查更新会按最新 Release 比较版本。
 - 签名：仓库根目录存在 `keystore.properties` 时自动启用 release 签名。**这两个文件都不入库**（`.gitignore` 已覆盖 `*.keystore` / `keystore.properties`）：
   - `release.keystore` —— PKCS12 密钥库，别名 `shibill`，有效期 30 年
   - `keystore.properties` —— 含 `storeFile` / `storePassword` / `keyAlias` / `keyPassword`
@@ -490,11 +512,14 @@ fingerprint = SHA1( appPackage | 金额(保留两位小数) | 商户 | occurred_
 
 ## 11. 测试与验收
 
-单元测试共 **67 个用例**，全部是纯 JVM 测试（`RuleEngine` 不依赖 Android，可脱离设备运行）。
+单元测试共 **85 个用例**，全部是纯 JVM 测试（`RuleEngine`、`PaymentHint`、`CategoryGridLayout` 不依赖 Android，可脱离设备运行）。
 
 | 测试文件 | 用例数 | 覆盖内容 |
 | --- | --- | --- |
-| `parse/RuleEngineTest.kt` | 36 | 4 条内置规则的命中与拒绝、金额解析、方向判定、包名匹配、防误判、微信两行式通知等 |
+| `parse/RuleEngineTest.kt` | 36 | 4 条原有内置规则的命中与拒绝、金额解析、方向判定、包名匹配、防误判、微信两行式通知等 |
+| `parse/AlipayTradeReminderRuleTest.kt` | 4 | v0.1.4 新增「支付宝交易提醒」规则：一笔支出 / 收入、货币符号、缺方向拒绝 |
+| `parse/PaymentHintTest.kt` | 7 | 疑似支付判定：金额形态必需、剥离品牌词后再匹配支付关键词 |
+| `ui/confirm/CategoryGridLayoutTest.kt` | 7 | 分类九宫格分行与「未分类」占两列规则 |
 | `parse/ClassifierTest.kt` | 10 | 关键词分类、优先级、未分类兜底 |
 | `parse/DeduplicatorTest.kt` | 10 | 指纹构成、同分钟合并、跨通道去重、手动盐值 |
 | `util/UtilFormatTest.kt` | 11 | 金额格式化/解析、时间格式化与解析 |
@@ -572,16 +597,16 @@ adb shell dumpsys notification --noredact | grep -A 20 com.tencent.mm
 
 按影响程度排序：
 
-1. **自动捕获的账单商户恒为空。** 4 条内置规则都没有 `merchant` 命名组，导致：列表主标题退化为分类名或「未分类」、分类几乎必然落到「未分类」、去重指纹退化为「包名+金额+分钟」。**这是当前最影响体验的问题**，后续可考虑在规则里捕获商户。
+1. **自动捕获的账单商户恒为空。** 5 条内置规则都没有 `merchant` 命名组，导致：列表主标题退化为分类名或「未分类」、分类几乎必然落到「未分类」、去重指纹退化为「包名+金额+分钟」。**这是当前最影响体验的问题**，后续可考虑在规则里捕获商户。
 2. **去重可能误合并真实交易。** 同一分钟内、同包名、同金额的两笔真实交易会被 L1 指纹判为同一笔（详见 §8.6）。
 3. **支付宝部分通知形态解析不了。** 正文不带品牌词且首词非锚点的形态（如 `支付宝通知\n已付款45.20元`）不解析，此行为被 `RuleEngineTest` 用例 38 **显式锁定为已知缺口**——放宽前需先拿到真机通知原文。
 4. **`raw_events` 的查看入口仅有「捕获诊断」页。** 入口在 设置 → 通用 → 捕获诊断，展示监听服务实时连接状态与最近 100 条记录（保留 7 天，含解析成功 / 解析失败 / 重复丢弃三种状态）；它是只读页面，没有筛选与删除能力。需要更早的数据仍需自行 `adb` 拉库。
 5. **通知只读三个字段。** 未读 `EXTRA_SUB_TEXT` / `EXTRA_TEXT_LINES`，某些通知形态可能读不全。
 6. **跨渠道重复记账**（微信 + 银行各一条通知）：默认配置下**不会**发生——银行 App 既不在监控集合内、也没有规则。只有用户同时「把银行包名加进监控」且「新建了对应规则」才可能触发。
 7. **`PressableCard` 全项目未被引用**，属遗留死代码（仅说明，未删除）。
-8. `versionName = 0.1.0`，`GithubReleaseChecker` 只做点分数字比较；若要引入 `-alpha` / `-beta` 后缀，需先扩展其版本比较逻辑。
+8. `versionName = 0.1.5`，`GithubReleaseChecker` 只做点分数字比较；若要引入 `-alpha` / `-beta` 后缀，需先扩展其版本比较逻辑。
 9. 根目录的 `ui-directions.html` / `.png` 与 `app-icon.png` 是历史设计稿归档，非运行时代码。
 
 ---
 
-*最后更新：2026-10-13*
+*最后更新：2026-12-24*

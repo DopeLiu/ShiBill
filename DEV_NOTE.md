@@ -80,7 +80,7 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # 每个新 shell 都要设
 
 ./gradlew :app:assembleDebug        # 打 debug 包 → app/build/outputs/apk/debug/app-debug.apk
-./gradlew :app:testDebugUnitTest    # 跑 88 个单元测试
+./gradlew :app:testDebugUnitTest    # 跑 108 个单元测试
 python tools/contrast_audit.py      # 配色对比度验收（12 项，必须全 PASS、退出码 0）
 ./gradlew :app:assembleRelease      # 正式包（需要 keystore.properties，见 §10.4）
 ```
@@ -376,7 +376,8 @@ fingerprint = SHA1( appPackage | 金额(保留两位小数) | 商户 | occurred_
 
 - 底部导航 **3 栏**：流水（home）/ 统计（stats）/ 设置（settings）。（日历页已删除，月维度职能并入统计页。）
 - 二级页面：规则（rules）、分类关键词（categories）、确认入账（confirm）、引导（onboard）、分类明细（statsDetail）、捕获诊断（diagnostics）。
-- 统计页「分类排行」右上角「查看全部」进入 `statsDetail?year=&month=&type=`（分类明细页：环形图 + 全部排行）；设置页「通用 → 捕获诊断」进入 `diagnostics`（监听服务状态 + 最近 100 条 `raw_events`）。
+- 统计页「分类排行」右上角「查看全部」进入 `statsDetail?year=&month=&type=`（分类明细页：环形图 + 全部排行）。统计页外层只保留「分类排行」标题、环形图卡片与近 6 个月趋势图，分类明细行仅在分类明细页展示。
+- `CategoryPieChart`（两页共用）的分类标签通过引线标注在对应扇区两侧，每项两行：第一行「分类名 + 占比」、第二行金额；不再使用底部图例。引线从扇区圆心角中点的外缘起笔，按夹角与长度选择：夹角 ≤ 60° 用直线；夹角在 60°～90° 之间时仅短线（长度 ≤ 0.45 × 环半径）用直线，较长则折两次（沿半径射出 6dp 短段 → 水平段延伸到环形图外缘所在竖线 → 斜线指向标签，折角均为钝角）；夹角 > 90° 直接折两次；仅极端情况回退三段折线。扇区裁剪与分侧由 `PieChartAggregation` 完成：最多保留 6 个具体分类，其余合并为灰色「其他」并固定在左侧末尾；通过最小幅度整体旋转保证右侧标签 ≤ 3 个、左侧 ≤ 4 个（含「其他」）。标签分侧、同侧避让、引线形态判定与高度计算由纯函数 `PieLabelLayout` 完成（可单测），扇区较多时图表高度自动增长。设置页「通用 → 捕获诊断」进入 `diagnostics`（监听服务状态 + 最近 100 条 `raw_events`）。
 - 确认页一个 `composable` 承载三种入口：`confirm`（空白手动记账）/ `confirm?billId=`（编辑）/ `confirm?pending=&raw=`（预填）。分类选择区使用 `CategoryGridLayout` 分行（每行 4 列，「未分类」占 2 列）。
 
 启动目的地由 `SettingsStore.onboarded` 决定；未完成引导则从 `onboard` 开始。
@@ -435,6 +436,8 @@ fingerprint = SHA1( appPackage | 金额(保留两位小数) | 商户 | occurred_
 5. **`SegmentedButton` 固定高度要留余量。** 内容 = 文字行高 + 上下内边距 8dp×2。13sp 字阶下内容恰为 34dp，故取 **36dp**；取 34dp 会零余量、字体度量稍偏即裁切。
 
 6. **框架硬约束、不要尝试压缩**：`TopAppBar` 64dp、`NavigationBar` 80dp。
+
+7. **Vico 的 `CartesianValueFormatter` 不得返回空字符串。** 统计页首帧 `state.trend` 为空时，若直接渲染 `CartesianChartHost`，Vico 测量标签宽度时会因空字符串抛出 `IllegalStateException`（表现为打开统计页闪退）。`TrendChart` 在 `points` 为空时只占位不渲染，格式化器对越界下标回退到首个标签。
 
 ### 9.5 动效
 
@@ -512,7 +515,7 @@ fingerprint = SHA1( appPackage | 金额(保留两位小数) | 商户 | occurred_
 
 ## 11. 测试与验收
 
-单元测试共 **88 个用例**，全部是纯 JVM 测试（`RuleEngine`、`PaymentHint`、`CategoryGridLayout`、导入器不依赖 Android，可脱离设备运行）。
+单元测试共 **108 个用例**，全部是纯 JVM 测试（`RuleEngine`、`PaymentHint`、`CategoryGridLayout`、`PieLabelLayout`、`PieChartAggregation`、导入器不依赖 Android，可脱离设备运行）。
 
 | 测试文件 | 用例数 | 覆盖内容 |
 | --- | --- | --- |
@@ -520,9 +523,11 @@ fingerprint = SHA1( appPackage | 金额(保留两位小数) | 商户 | occurred_
 | `parse/AlipayTradeReminderRuleTest.kt` | 4 | v0.1.4 新增「支付宝交易提醒」规则：一笔支出 / 收入、货币符号、缺方向拒绝 |
 | `parse/PaymentHintTest.kt` | 7 | 疑似支付判定：金额形态必需、剥离品牌词后再匹配支付关键词 |
 | `ui/confirm/CategoryGridLayoutTest.kt` | 7 | 分类九宫格分行与「未分类」占两列规则 |
+| `ui/stats/PieLabelLayoutTest.kt` | 11 | 饼图标签分侧、同侧避让最小间距、上下边界、图表高度、直线/折线回退与旋转分侧 |
+| `ui/stats/PieChartAggregationTest.kt` | 6 | 饼图 6 项 + 「其他」合并、左右数量上限、偏斜分布与下标覆盖 |
 | `parse/ClassifierTest.kt` | 10 | 关键词分类、优先级、未分类兜底 |
 | `parse/DeduplicatorTest.kt` | 10 | 指纹构成、同分钟合并、跨通道去重、手动盐值 |
-| `util/UtilFormatTest.kt` | 11 | 金额格式化/解析、时间格式化与解析 |
+| `util/UtilFormatTest.kt` | 14 | 金额格式化/解析（含带符号结余）、时间格式化与解析 |
 | `data/backup/BillImportersTest.kt` | 3 | 微信 xlsx 的 Excel 序列日期与退款行保留、支付宝 GBK CSV 解析、序列日期边界值 |
 
 `parse/TestDoubles.kt` 提供内存版 `FakeRuleDao` 等替身，让测试走**生产路径**（`engine.parse(event)`）而非纯函数重载。

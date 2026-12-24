@@ -16,20 +16,22 @@ object SeedData {
         CategoryEntity(name = "餐饮", icon = "restaurant", keywords = "美团,饿了么,肯德基,麦当劳,星巴克,瑞幸,外卖,餐厅", sortOrder = 0),
         CategoryEntity(name = "购物", icon = "shopping_bag", keywords = "淘宝,天猫,京东,拼多多,唯品会", sortOrder = 1),
         CategoryEntity(name = "交通", icon = "directions_car", keywords = "滴滴,高德,地铁,公交,12306,加油", sortOrder = 2),
-        CategoryEntity(name = "日用", icon = "shopping_cart", keywords = "超市,便利店,永辉,盒马", sortOrder = 3),
-        CategoryEntity(name = "通讯", icon = "phone_android", keywords = "话费,流量,移动,联通,电信", sortOrder = 4),
-        CategoryEntity(name = "居住", icon = "home", keywords = "房租,水电,物业,燃气", sortOrder = 5),
-        CategoryEntity(name = "娱乐", icon = "movie", keywords = "电影,游戏,视频会员,音乐", sortOrder = 6),
-        CategoryEntity(name = "医疗", icon = "medical_services", keywords = "药店,医院,体检", sortOrder = 7),
-        CategoryEntity(name = "教育", icon = "school", keywords = "课程,书店,培训", sortOrder = 8),
-        CategoryEntity(name = "礼金", icon = "card_giftcard", keywords = "红包,转账,礼金", sortOrder = 9),
-        CategoryEntity(name = "宠物", icon = "pets", keywords = "宠物,猫,狗", sortOrder = 10),
-        CategoryEntity(name = "其他支出", icon = "category", keywords = "", sortOrder = 11),
-        CategoryEntity(name = "工资", icon = "paid", keywords = "工资,薪水", sortOrder = 12),
-        CategoryEntity(name = "退款", icon = "currency_yuan", keywords = "退款,返现", sortOrder = 13),
-        CategoryEntity(name = "其他收入", icon = "savings", keywords = "", sortOrder = 14),
-        CategoryEntity(name = "理财", icon = "account_balance", keywords = "", sortOrder = 15),
-        CategoryEntity(name = "未分类", icon = "help_outline", keywords = "", sortOrder = 16)
+        CategoryEntity(name = "日用", icon = "toilet_paper", keywords = "超市,便利店,永辉,盒马", sortOrder = 3),
+        CategoryEntity(name = "服饰", icon = "tshirt", keywords = "服饰,服装,衣服,裤,鞋,优衣库,耐克,阿迪", sortOrder = 4),
+        CategoryEntity(name = "通讯", icon = "phone_android", keywords = "话费,流量,移动,联通,电信", sortOrder = 5),
+        CategoryEntity(name = "数码", icon = "camera_alt", keywords = "数码,相机,手机,电脑,耳机,平板,键盘,显示器,充电", sortOrder = 6),
+        CategoryEntity(name = "居住", icon = "home", keywords = "房租,水电,物业,燃气", sortOrder = 7),
+        CategoryEntity(name = "娱乐", icon = "sports_esports", keywords = "电影,游戏,视频会员,音乐", sortOrder = 8),
+        CategoryEntity(name = "医疗", icon = "medical_services", keywords = "药店,医院,体检", sortOrder = 9),
+        CategoryEntity(name = "教育", icon = "school", keywords = "课程,书店,培训", sortOrder = 10),
+        CategoryEntity(name = "礼金", icon = "card_giftcard", keywords = "红包,转账,礼金", sortOrder = 11),
+        CategoryEntity(name = "宠物", icon = "pets", keywords = "宠物,猫,狗", sortOrder = 12),
+        CategoryEntity(name = "其他支出", icon = "category", keywords = "", sortOrder = 13),
+        CategoryEntity(name = "工资", icon = "paid", keywords = "工资,薪水", sortOrder = 14),
+        CategoryEntity(name = "退款", icon = "currency_yuan", keywords = "退款,返现", sortOrder = 15),
+        CategoryEntity(name = "理财", icon = "account_balance", keywords = "", sortOrder = 16),
+        CategoryEntity(name = "其他收入", icon = "savings", keywords = "", sortOrder = 17),
+        CategoryEntity(name = "未分类", icon = "help_outline", keywords = "", sortOrder = 18)
     )
 
     /**
@@ -82,6 +84,12 @@ object SeedData {
             name = "支付宝支付通知",
             appPackage = "com.eg.android.AlipayGphone",
             pattern = "(?:支付宝|支付宝付款|支付成功)[：:]?\\s*[¥￥]?(?<amount>[\\d,]+\\.?\\d*)",
+            priority = 100
+        ),
+        RuleEntity(
+            name = "支付宝交易提醒",
+            appPackage = "com.eg.android.AlipayGphone",
+            pattern = "一笔\\s*[¥￥]?\\s*(?<amount>[\\d,]+\\.?\\d*)\\s*元\\s*(?:的)?\\s*(?<direction>支出|收入)",
             priority = 100
         )
     )

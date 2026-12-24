@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -37,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -45,12 +47,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation.NavHostController
 import com.shibill.app.ShiBillApp
 import com.shibill.app.ui.components.SectionTitle
 import com.shibill.app.ui.nav.Routes
 import com.shibill.app.ui.theme.AppSpacing
 import com.shibill.app.ui.theme.MotionTokens
+import com.shibill.app.util.RomCompat
 import kotlinx.coroutines.launch
 
 /** 首次启动引导（§7）：2 步——说明 → 通知使用权（含 ROM 保活提示） */
@@ -201,6 +205,16 @@ private fun StepIntro() {
 
 @Composable
 private fun StepNotification(openSystemSettings: () -> Unit) {
+    val context = LocalContext.current
+    var batteryUnrestricted by remember {
+        mutableStateOf(RomCompat.isIgnoringBatteryOptimizations(context))
+    }
+    // 用户从系统设置页返回后刷新「电池优化豁免」状态
+    LifecycleResumeEffect(context) {
+        batteryUnrestricted = RomCompat.isIgnoringBatteryOptimizations(context)
+        onPauseOrDispose { }
+    }
+
     Text("开启通知使用权", style = MaterialTheme.typography.headlineSmall)
     Spacer(Modifier.height(16.dp))
     Bullet("进入系统设置后，找到「拾账」，开启通知使用权。")
@@ -226,6 +240,28 @@ private fun StepNotification(openSystemSettings: () -> Unit) {
     OutlinedButton(onClick = openSystemSettings) {
         Text("去开启通知使用权")
     }
+    Spacer(Modifier.height(AppSpacing.sm))
+    OutlinedButton(onClick = {
+        if (!RomCompat.openAutoStartSettings(context)) {
+            Toast.makeText(context, "未找到自启动设置页，请在应用详情中手动查找", Toast.LENGTH_SHORT).show()
+        }
+    }) {
+        Text("允许自启动")
+    }
+    Spacer(Modifier.height(AppSpacing.sm))
+    OutlinedButton(onClick = {
+        if (!RomCompat.requestIgnoreBatteryOptimizations(context)) {
+            Toast.makeText(context, "请在应用详情中手动关闭「电池优化」", Toast.LENGTH_SHORT).show()
+        }
+    }) {
+        Text(if (batteryUnrestricted) "✓ 已允许后台运行" else "允许后台运行（关闭电池优化）")
+    }
+    Spacer(Modifier.height(AppSpacing.sm))
+    Text(
+        "若跳转失败，可在 设置 → 应用 → 拾账 中手动查找「自启动 / 后台管理」。",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable

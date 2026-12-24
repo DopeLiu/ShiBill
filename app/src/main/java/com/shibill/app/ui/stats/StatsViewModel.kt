@@ -32,11 +32,13 @@ data class StatsUiState(
 
 class StatsViewModel(
     billDao: BillDao,
-    categoryDao: CategoryDao
+    categoryDao: CategoryDao,
+    initialMonth: YearMonth = YearMonth.now(),
+    initialType: BillType = BillType.EXPENSE
 ) : ViewModel() {
 
-    private val month = MutableStateFlow(YearMonth.now())
-    private val type = MutableStateFlow(BillType.EXPENSE)
+    private val month = MutableStateFlow(initialMonth)
+    private val type = MutableStateFlow(initialType)
 
     val uiState: StateFlow<StatsUiState> = combine(
         billDao.observeAll(),

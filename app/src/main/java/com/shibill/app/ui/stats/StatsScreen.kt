@@ -1,7 +1,5 @@
 package com.shibill.app.ui.stats
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,13 +19,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,12 +37,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.axis.rememberBottom
 import com.patrykandpatrick.vico.compose.cartesian.axis.rememberStart
@@ -58,19 +55,15 @@ import com.patrykandpatrick.vico.core.cartesian.data.lineSeries
 import com.shibill.app.ShiBillApp
 import com.shibill.app.parse.model.BillType
 import com.shibill.app.ui.components.AnimatedAmount
-import com.shibill.app.ui.components.CategoryBadge
-import com.shibill.app.ui.components.CategoryIcons
 import com.shibill.app.ui.components.EmptyHint
 import com.shibill.app.ui.components.SectionTitle
+import com.shibill.app.ui.nav.Routes
 import com.shibill.app.ui.theme.AmountStyle
 import com.shibill.app.ui.theme.AppSpacing
-import com.shibill.app.ui.theme.MotionTokens
-import com.shibill.app.util.AmountFormat
-import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen() {
+fun StatsScreen(navController: NavHostController) {
     val context = LocalContext.current
     val container = (context.applicationContext as ShiBillApp).container
     val vm: StatsViewModel = viewModel {
@@ -153,11 +146,53 @@ fun StatsScreen() {
                 }
             }
 
-            // 3. 分类排行
-            item(key = "rank-title") { SectionTitle("分类排行") }
+            // 3. 分类排行（标题 + 查看全部）
+            item(key = "rank-title") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = AppSpacing.screenH,
+                            end = AppSpacing.screenH,
+                            top = AppSpacing.lg,
+                            bottom = AppSpacing.sm
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "分类排行",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = { navController.navigate(Routes.statsDetail(state.month, state.type)) },
+                        contentPadding = PaddingValues(horizontal = AppSpacing.xs, vertical = 0.dp)
+                    ) {
+                        Text("查看全部", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
             if (state.categoryStats.isEmpty()) {
                 item(key = "rank-empty") { EmptyHint("本月暂无数据") }
             } else {
+                item(key = "rank-chart") {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AppSpacing.screenH, vertical = AppSpacing.sm),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    ) {
+                        CategoryPieChart(
+                            stats = state.categoryStats,
+                            total = state.total,
+                            modifier = Modifier.padding(AppSpacing.card)
+                        )
+                    }
+                }
                 items(state.categoryStats, key = { it.category?.id ?: -1L }) { stat ->
                     CategoryStatRow(stat, modifier = Modifier.animateItem())
                 }
@@ -193,55 +228,6 @@ fun StatsScreen() {
             onSelect = { vm.selectMonth(it); pickerOpen = false },
             onDismiss = { pickerOpen = false }
         )
-    }
-}
-
-@Composable
-private fun CategoryStatRow(stat: CategoryStat, modifier: Modifier = Modifier) {
-    // 动效 M5：进度条从 0 生长到目标比例
-    val animatedFraction by animateFloatAsState(
-        targetValue = stat.fraction,
-        animationSpec = tween(MotionTokens.DurationLong, easing = MotionTokens.EaseStandard),
-        label = "fraction"
-    )
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = AppSpacing.screenH, vertical = AppSpacing.md)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CategoryBadge(iconName = stat.category?.icon ?: CategoryIcons.FALLBACK, size = 28.dp)
-            Spacer(Modifier.width(AppSpacing.md))
-            Text(
-                text = stat.category?.name ?: "未分类",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                text = AmountFormat.format(stat.total),
-                style = AmountStyle.Row,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-        Spacer(Modifier.height(AppSpacing.sm))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LinearProgressIndicator(
-                progress = { animatedFraction },
-                modifier = Modifier.weight(1f).height(6.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                strokeCap = StrokeCap.Round
-            )
-            Spacer(Modifier.width(AppSpacing.sm))
-            Text(
-                text = "${(stat.fraction * 100).roundToInt()}%",
-                style = AmountStyle.Meta,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.width(38.dp),
-                textAlign = TextAlign.End
-            )
-        }
     }
 }
 

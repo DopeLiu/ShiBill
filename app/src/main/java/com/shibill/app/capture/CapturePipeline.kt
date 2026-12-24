@@ -9,10 +9,10 @@ import com.shibill.app.data.db.RawEventEntity
 import com.shibill.app.data.prefs.SettingsStore
 import com.shibill.app.parse.Classifier
 import com.shibill.app.parse.Deduplicator
+import com.shibill.app.parse.PaymentHint
 import com.shibill.app.parse.RuleEngine
 import com.shibill.app.parse.model.ParsedBill
 import com.shibill.app.parse.model.RawEvent
-import com.shibill.app.util.Constants
 import kotlinx.coroutines.flow.first
 
 /**
@@ -76,8 +76,7 @@ class CapturePipeline(
      * 若无门槛会导致通知骚扰与 raw_events 噪声（见交付说明"分歧裁定"第 3 条）。
      */
     private suspend fun handleUnparsed(event: RawEvent) {
-        val looksLikePayment = Constants.PAYMENT_HINT_KEYWORDS.any { event.rawText.contains(it) }
-        if (!looksLikePayment) return
+        if (!PaymentHint.looksLikePayment(event.rawText)) return
         rawEventDao.insert(
             RawEventEntity(
                 source = event.source,

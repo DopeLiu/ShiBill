@@ -27,16 +27,19 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
+import com.shibill.app.parse.model.BillType
 import com.shibill.app.ui.confirm.ConfirmScreen
 import com.shibill.app.ui.home.HomeScreen
 import com.shibill.app.ui.onboard.OnboardScreen
 import com.shibill.app.ui.rules.CategoryKeywordsScreen
 import com.shibill.app.ui.rules.RulesScreen
 import com.shibill.app.ui.settings.SettingsScreen
+import com.shibill.app.ui.stats.CategoryDetailScreen
 import com.shibill.app.ui.stats.StatsScreen
 import com.shibill.app.ui.theme.MotionTokens
+import java.time.YearMonth
 
-/** 路由表（v2：移除 CALENDAR） */
+/** 路由表（v2：移除 CALENDAR；v0.1.4 新增 statsDetail） */
 object Routes {
     const val HOME = "home"
     const val STATS = "stats"
@@ -47,6 +50,8 @@ object Routes {
 
     const val CONFIRM = "confirm?billId={billId}&pending={pending}&raw={raw}"
 
+    const val STATS_DETAIL = "statsDetail?year={year}&month={month}&type={type}"
+
     fun confirm(billId: Long? = null, pending: String? = null, raw: String? = null): String {
         val params = listOfNotNull(
             billId?.let { "billId=$it" },
@@ -55,6 +60,9 @@ object Routes {
         )
         return if (params.isEmpty()) "confirm" else "confirm?" + params.joinToString("&")
     }
+
+    fun statsDetail(month: YearMonth, type: BillType): String =
+        "statsDetail?year=${month.year}&month=${month.monthValue}&type=${type.name}"
 }
 
 private data class TabItem(val route: String, val label: String, val icon: ImageVector)
@@ -120,10 +128,26 @@ fun AppNavHost(navController: NavHostController, startDestination: String) {
             }
         ) {
             composable(Routes.HOME) { HomeScreen(navController) }
-            composable(Routes.STATS) { StatsScreen() }
+            composable(Routes.STATS) { StatsScreen(navController) }
             composable(Routes.SETTINGS) { SettingsScreen(navController) }
             composable(Routes.RULES) { RulesScreen(navController) }
             composable(Routes.CATEGORY_KEYWORDS) { CategoryKeywordsScreen(navController) }
+            composable(
+                route = Routes.STATS_DETAIL,
+                arguments = listOf(
+                    navArgument("year") { type = NavType.IntType; defaultValue = YearMonth.now().year },
+                    navArgument("month") { type = NavType.IntType; defaultValue = YearMonth.now().monthValue },
+                    navArgument("type") { type = NavType.StringType; defaultValue = BillType.EXPENSE.name }
+                )
+            ) { entry ->
+                val args = entry.arguments
+                CategoryDetailScreen(
+                    navController = navController,
+                    year = args?.getInt("year") ?: YearMonth.now().year,
+                    month = args?.getInt("month") ?: YearMonth.now().monthValue,
+                    type = args?.getString("type") ?: BillType.EXPENSE.name
+                )
+            }
             composable(
                 route = Routes.CONFIRM,
                 arguments = listOf(

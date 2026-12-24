@@ -1,7 +1,10 @@
 package com.shibill.app.ui.settings
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -35,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.shibill.app.ShiBillApp
@@ -45,6 +50,7 @@ import com.shibill.app.ui.components.RowDivider
 import com.shibill.app.ui.components.SectionTitle
 import com.shibill.app.ui.nav.Routes
 import com.shibill.app.ui.theme.AppSpacing
+import com.shibill.app.util.RomCompat
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -65,6 +71,17 @@ fun SettingsScreen(navController: NavHostController) {
     }
 
     val dateSuffix = remember { LocalDate.now().toString() }
+
+    // 保活状态：每次回到本页时重新检测（通知使用权 / 电池优化白名单）
+    var listenerEnabled by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
+    var batteryUnrestricted by remember {
+        mutableStateOf(RomCompat.isIgnoringBatteryOptimizations(context))
+    }
+    LifecycleResumeEffect(context) {
+        listenerEnabled = isNotificationListenerEnabled(context)
+        batteryUnrestricted = RomCompat.isIgnoringBatteryOptimizations(context)
+        onPauseOrDispose { }
+    }
 
     var pendingImportBackupUri by remember { mutableStateOf<Uri?>(null) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
@@ -169,6 +186,46 @@ fun SettingsScreen(navController: NavHostController) {
                 GroupCard {
                     SettingRow("规则与监控", "解析规则、监控包名、自动入账、分类关键词") {
                         navController.navigate(Routes.RULES)
+                    }
+                }
+            }
+
+            item { SectionTitle("保活设置") }
+            item {
+                GroupCard {
+                    SettingRow(
+                        "通知使用权",
+                        if (listenerEnabled) "已开启" else "未开启——自动记账的核心权限"
+                    ) {
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        }
+                    }
+                    RowDivider()
+                    SettingRow(
+                        "后台运行",
+                        if (batteryUnrestricted) "已允许（不受电池优化限制）"
+                        else "未允许，点击关闭电池优化"
+                    ) {
+                        if (!batteryUnrestricted &&
+                            !RomCompat.requestIgnoreBatteryOptimizations(context)
+                        ) {
+                            Toast.makeText(
+                                context,
+                                "请在应用详情中手动关闭「电池优化」",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                    RowDivider()
+                    SettingRow("自启动", "在系统设置中允许拾账自启动（各品牌入口不同）") {
+                        if (!RomCompat.openAutoStartSettings(context)) {
+                            Toast.makeText(
+                                context,
+                                "未找到自启动设置页，请在应用详情中手动查找",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     }
                 }
             }
@@ -351,3 +408,7 @@ private val PRIVACY_TEXT = """
 /** App 作者与项目主页（与 GitHub 账户一致） */
 private const val AUTHOR_NAME = "DopeLiu"
 private const val PROJECT_URL = "https://github.com/DopeLiu/ShiBill"
+
+/** 通知使用权是否已授予本应用 */
+private fun isNotificationListenerEnabled(context: Context): Boolean =
+    NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)

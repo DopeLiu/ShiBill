@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RuleEntity::class,
         RawEventEntity::class
     ],
-    version = 4,
+    version = 7,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -97,6 +97,66 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** V4→V5：调整收入类分类顺序（理财 / 其他收入互换位置）。 */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("UPDATE categories SET sort_order = 14 WHERE name = '理财'")
+                db.execSQL("UPDATE categories SET sort_order = 15 WHERE name = '其他收入'")
+            }
+        }
+
+        /**
+         * V5→V6：新增「服饰」「数码」两个支出分类，并整体后移通讯及之后分类的排序；
+         * 同时更换「日用」「娱乐」的分类图标（toilet_paper / sports_esports）。
+         */
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "INSERT INTO categories (name, icon, keywords, sort_order, built_in) " +
+                        "VALUES ('服饰', 'tshirt', '服饰,服装,衣服,裤,鞋,优衣库,耐克,阿迪', 4, 1)"
+                )
+                db.execSQL(
+                    "INSERT INTO categories (name, icon, keywords, sort_order, built_in) " +
+                        "VALUES ('数码', 'camera_alt', '数码,相机,手机,电脑,耳机,平板,键盘,显示器,充电', 6, 1)"
+                )
+                listOf(
+                    5 to "通讯",
+                    7 to "居住",
+                    8 to "娱乐",
+                    9 to "医疗",
+                    10 to "教育",
+                    11 to "礼金",
+                    12 to "宠物",
+                    13 to "其他支出",
+                    14 to "工资",
+                    15 to "退款",
+                    16 to "理财",
+                    17 to "其他收入",
+                    18 to "未分类"
+                ).forEach { (order, name) ->
+                    db.execSQL(
+                        "UPDATE categories SET sort_order = ? WHERE name = ?",
+                        arrayOf(order, name)
+                    )
+                }
+                db.execSQL("UPDATE categories SET icon = 'toilet_paper' WHERE name = '日用'")
+                db.execSQL("UPDATE categories SET icon = 'sports_esports' WHERE name = '娱乐'")
+            }
+        }
+
+        /** V6→V7：新增「支付宝交易提醒」内置规则（支付宝「一笔 X 元支出/收入」文案）。 */
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "INSERT INTO rules (name, app_package, pattern, priority, enabled, built_in) " +
+                        "SELECT '支付宝交易提醒', 'com.eg.android.AlipayGphone', " +
+                        "'一笔\\s*[¥￥]?\\s*(?<amount>[\\d,]+\\.?\\d*)\\s*元\\s*(?:的)?\\s*(?<direction>支出|收入)', " +
+                        "100, 1, 1 WHERE NOT EXISTS " +
+                        "(SELECT 1 FROM rules WHERE built_in = 1 AND name = '支付宝交易提醒')"
+                )
+            }
+        }
+
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -104,7 +164,10 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     DB_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(
+                        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4,
+                        MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7
+                    )
                     .build()
                     .also { instance = it }
             }

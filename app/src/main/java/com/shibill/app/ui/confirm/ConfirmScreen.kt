@@ -5,8 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -69,7 +67,7 @@ import com.shibill.app.util.TimeUtils
 import kotlinx.coroutines.launch
 import java.time.ZoneOffset
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConfirmScreen(navController: NavHostController) {
     val context = LocalContext.current
@@ -166,17 +164,20 @@ fun ConfirmScreen(navController: NavHostController) {
                 Column(Modifier.padding(AppSpacing.card)) {
                     SectionLabel("分类")
                     Spacer(Modifier.height(AppSpacing.xs))
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        maxItemsInEachRow = 4
-                    ) {
-                        state.categories.forEach { category ->
-                            CategoryGridItem(
-                                category = category,
-                                selected = category.id == state.categoryId,
-                                onClick = { vm.updateCategory(category.id) },
-                                modifier = Modifier.weight(1f)
-                            )
+                    CategoryGridLayout.rowsOf(state.categories).forEach { row ->
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            row.forEach { category ->
+                                CategoryGridItem(
+                                    category = category,
+                                    selected = category.id == state.categoryId,
+                                    onClick = { vm.updateCategory(category.id) },
+                                    modifier = Modifier.weight(CategoryGridLayout.spanOf(category).toFloat())
+                                )
+                            }
+                            val spanSum = row.sumOf { CategoryGridLayout.spanOf(it) }
+                            if (spanSum < CategoryGridLayout.COLUMNS) {
+                                Spacer(Modifier.weight((CategoryGridLayout.COLUMNS - spanSum).toFloat()))
+                            }
                         }
                     }
                 }

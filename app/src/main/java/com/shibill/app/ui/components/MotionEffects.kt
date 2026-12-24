@@ -27,7 +27,8 @@ fun AnimatedAmount(
     amount: Double,
     style: TextStyle,
     color: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    formatter: (Double) -> String = AmountFormat::format
 ) {
     val progress = remember { Animatable(0f) }
     var played by rememberSaveable { mutableStateOf(false) }
@@ -42,7 +43,7 @@ fun AnimatedAmount(
     }
 
     Text(
-        text = AmountFormat.format(progress.value.toDouble()),
+        text = formatter(progress.value.toDouble()),
         style = style,
         color = color,
         modifier = modifier,

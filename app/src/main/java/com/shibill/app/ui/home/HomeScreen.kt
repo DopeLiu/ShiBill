@@ -194,6 +194,7 @@ fun HomeScreen(navController: NavHostController) {
 @Composable
 private fun MonthHero(monthExpense: Double, monthIncome: Double) {
     val month = YearMonth.now()
+    val balance = monthIncome - monthExpense
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -206,22 +207,23 @@ private fun MonthHero(monthExpense: Double, monthIncome: Double) {
     ) {
         Column(Modifier.padding(AppSpacing.card)) {
             Text(
-                text = "${month.year}年${month.monthValue}月 · 本月支出",
+                text = "${month.year}年${month.monthValue}月 · 本月结余",
                 style = MaterialTheme.typography.labelMedium
             )
             Spacer(Modifier.height(AppSpacing.sm))
-            // 动效 M2：首次从 0 计数，之后平滑过渡
+            // 动效 M2：首次从 0 计数，之后平滑过渡；结余可为负，需按带符号格式显示
             AnimatedAmount(
-                amount = monthExpense,
+                amount = balance,
                 style = AmountStyle.Hero,
-                color = MaterialTheme.colorScheme.onPrimary
+                color = MaterialTheme.colorScheme.onPrimary,
+                formatter = AmountFormat::formatBalance
             )
             Spacer(Modifier.height(AppSpacing.md))
             HorizontalDivider(color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.24f))
             Spacer(Modifier.height(AppSpacing.md))
             Text(
-                text = "收入 ${AmountFormat.format(monthIncome)}"
-                    + " · 结余 ${AmountFormat.format(monthIncome - monthExpense)}",
+                text = "支出 ${AmountFormat.format(monthExpense)}"
+                    + " · 收入 ${AmountFormat.format(monthIncome)}",
                 style = AmountStyle.Meta
             )
         }

@@ -25,6 +25,23 @@ class AmountFormatTest {
     }
 
     @Test
+    fun `formatBalance 结余为正时显示正数`() {
+        assertEquals("¥25.00", AmountFormat.formatBalance(25.0))
+    }
+
+    @Test
+    fun `formatBalance 支出大于收入时显示负号`() {
+        assertEquals("-¥150.50", AmountFormat.formatBalance(100.0 - 250.5))
+        assertEquals("-¥0.01", AmountFormat.formatBalance(-0.01))
+    }
+
+    @Test
+    fun `formatBalance 四舍五入到零时不显示负号`() {
+        assertEquals("¥0.00", AmountFormat.formatBalance(0.0))
+        assertEquals("¥0.00", AmountFormat.formatBalance(-0.001))
+    }
+
+    @Test
     fun `parse 支持千分位`() {
         assertEquals(1234.5, AmountFormat.parse("1,234.50")!!, 0.001)
     }

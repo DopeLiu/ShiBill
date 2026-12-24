@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Card
@@ -193,9 +192,6 @@ fun StatsScreen(navController: NavHostController) {
                             modifier = Modifier.padding(AppSpacing.card)
                         )
                     }
-                }
-                items(state.categoryStats, key = { it.category?.id ?: -1L }) { stat ->
-                    CategoryStatRow(stat, modifier = Modifier.animateItem())
                 }
             }
 

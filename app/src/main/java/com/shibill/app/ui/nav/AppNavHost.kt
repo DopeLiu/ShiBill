@@ -29,6 +29,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
 import com.shibill.app.parse.model.BillType
 import com.shibill.app.ui.confirm.ConfirmScreen
+import com.shibill.app.ui.diagnostics.DiagnosticsScreen
 import com.shibill.app.ui.home.HomeScreen
 import com.shibill.app.ui.onboard.OnboardScreen
 import com.shibill.app.ui.rules.CategoryKeywordsScreen
@@ -47,6 +48,7 @@ object Routes {
     const val ONBOARD = "onboard"
     const val RULES = "rules"
     const val CATEGORY_KEYWORDS = "categories"
+    const val DIAGNOSTICS = "diagnostics"
 
     const val CONFIRM = "confirm?billId={billId}&pending={pending}&raw={raw}"
 
@@ -132,6 +134,7 @@ fun AppNavHost(navController: NavHostController, startDestination: String) {
             composable(Routes.SETTINGS) { SettingsScreen(navController) }
             composable(Routes.RULES) { RulesScreen(navController) }
             composable(Routes.CATEGORY_KEYWORDS) { CategoryKeywordsScreen(navController) }
+            composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(navController) }
             composable(
                 route = Routes.STATS_DETAIL,
                 arguments = listOf(

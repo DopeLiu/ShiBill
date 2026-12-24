@@ -40,9 +40,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.shibill.app.ShiBillApp
+import com.shibill.app.capture.ListenerState
 import com.shibill.app.data.GithubReleaseChecker
 import com.shibill.app.ui.components.ConfirmDialog
 import com.shibill.app.ui.components.GroupCard
@@ -82,6 +84,7 @@ fun SettingsScreen(navController: NavHostController) {
         batteryUnrestricted = RomCompat.isIgnoringBatteryOptimizations(context)
         onPauseOrDispose { }
     }
+    val listenerConnected by ListenerState.connected.collectAsStateWithLifecycle()
 
     var pendingImportBackupUri by remember { mutableStateOf<Uri?>(null) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
@@ -195,7 +198,11 @@ fun SettingsScreen(navController: NavHostController) {
                 GroupCard {
                     SettingRow(
                         "通知使用权",
-                        if (listenerEnabled) "已开启" else "未开启——自动记账的核心权限"
+                        when {
+                            !listenerEnabled -> "未开启——自动记账的核心权限"
+                            listenerConnected -> "已开启，监听服务已连接"
+                            else -> "已开启，但监听服务未连接，点此检查"
+                        }
                     ) {
                         runCatching {
                             context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -233,6 +240,10 @@ fun SettingsScreen(navController: NavHostController) {
             item { SectionTitle("通用") }
             item {
                 GroupCard {
+                    SettingRow("捕获诊断", "监听服务连接状态与最近 7 天捕获记录") {
+                        navController.navigate(Routes.DIAGNOSTICS)
+                    }
+                    RowDivider()
                     SettingRow("检查更新", "仅在此时联网访问 GitHub Releases") {
                         scope.launch {
                             val info = vm.checkUpdate()

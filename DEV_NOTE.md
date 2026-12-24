@@ -248,6 +248,8 @@ CapturePipeline.process(RawEvent)                             ← 核心管道
 4. 拼接后的 `rawText` 为空 → 丢弃。
 
 > 这里为了读 DataStore 和规则表，用了 `CoroutineScope(SupervisorJob() + Dispatchers.Default)`，因为 `onNotificationPosted` 是同步回调，不能在主线程做 IO。`onDestroy` 里要 `scope.cancel()`。
+>
+> 服务重写了 `onListenerConnected` / `onListenerDisconnected`，把实时连接状态写入进程内单例 `ListenerState`（`capture/ListenerState.kt`），设置页「保活设置」与「捕获诊断」页据此展示「监听服务已连接 / 未连接」。该状态只存在内存中，进程被杀后自动回到未连接，不复用持久化值。
 
 ### 7.2 核心管道 CapturePipeline
 
@@ -573,7 +575,7 @@ adb shell dumpsys notification --noredact | grep -A 20 com.tencent.mm
 1. **自动捕获的账单商户恒为空。** 4 条内置规则都没有 `merchant` 命名组，导致：列表主标题退化为分类名或「未分类」、分类几乎必然落到「未分类」、去重指纹退化为「包名+金额+分钟」。**这是当前最影响体验的问题**，后续可考虑在规则里捕获商户。
 2. **去重可能误合并真实交易。** 同一分钟内、同包名、同金额的两笔真实交易会被 L1 指纹判为同一笔（详见 §8.6）。
 3. **支付宝部分通知形态解析不了。** 正文不带品牌词且首词非锚点的形态（如 `支付宝通知\n已付款45.20元`）不解析，此行为被 `RuleEngineTest` 用例 38 **显式锁定为已知缺口**——放宽前需先拿到真机通知原文。
-4. **`raw_events` 表只写不读。** 全仓只有 `CleanupWorker` 和 DAO 引用它，**没有任何查看界面**。排查线上问题时需要自行 `adb` 拉库。
+4. **`raw_events` 的查看入口仅有「捕获诊断」页。** 入口在 设置 → 通用 → 捕获诊断，展示监听服务实时连接状态与最近 100 条记录（保留 7 天，含解析成功 / 解析失败 / 重复丢弃三种状态）；它是只读页面，没有筛选与删除能力。需要更早的数据仍需自行 `adb` 拉库。
 5. **通知只读三个字段。** 未读 `EXTRA_SUB_TEXT` / `EXTRA_TEXT_LINES`，某些通知形态可能读不全。
 6. **跨渠道重复记账**（微信 + 银行各一条通知）：默认配置下**不会**发生——银行 App 既不在监控集合内、也没有规则。只有用户同时「把银行包名加进监控」且「新建了对应规则」才可能触发。
 7. **`PressableCard` 全项目未被引用**，属遗留死代码（仅说明，未删除）。

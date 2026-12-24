@@ -21,6 +21,16 @@ class BillNotificationListenerService : NotificationListenerService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        ListenerState.setConnected(true)
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        ListenerState.setConnected(false)
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val sbnNotNull = sbn ?: return
 
@@ -66,6 +76,7 @@ class BillNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        ListenerState.setConnected(false)
         scope.cancel()
         super.onDestroy()
     }

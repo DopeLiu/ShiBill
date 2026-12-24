@@ -50,6 +50,18 @@ object TimeUtils {
         return "${date.monthValue}月${date.dayOfMonth}日 $week"
     }
 
+    /**
+     * 解析 Excel 序列日期（1900 日期系统，微信导出的 xlsx 时间列）：
+     * 46380.401956 → 2026-12-24 09:38:49。非法或超出范围返回 null。
+     */
+    fun parseExcelSerialDateTime(serial: Double): Long? {
+        if (serial.isNaN() || serial.isInfinite() || serial !in 0.0..2958465.0) return null
+        // 现代序列以 1899-12-30 为基准；Excel 把 1900 年误当闰年，序列 < 60 需补偿一天
+        val epoch = if (serial < 60.0) LocalDate.of(1899, 12, 31) else LocalDate.of(1899, 12, 30)
+        val seconds = Math.round(serial * 86400.0)
+        return toMillis(epoch.atStartOfDay().plusSeconds(seconds))
+    }
+
     /** 解析导入账单时间文本："2026-09-15 12:30:45" / "2026/09/15 12:30" / "2026-09-15" */
     fun parseDateTime(text: String): Long? {
         val normalized = text.trim().replace('/', '-')

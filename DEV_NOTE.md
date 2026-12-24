@@ -80,7 +80,7 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # 每个新 shell 都要设
 
 ./gradlew :app:assembleDebug        # 打 debug 包 → app/build/outputs/apk/debug/app-debug.apk
-./gradlew :app:testDebugUnitTest    # 跑 85 个单元测试
+./gradlew :app:testDebugUnitTest    # 跑 88 个单元测试
 python tools/contrast_audit.py      # 配色对比度验收（12 项，必须全 PASS、退出码 0）
 ./gradlew :app:assembleRelease      # 正式包（需要 keystore.properties，见 §10.4）
 ```
@@ -146,7 +146,7 @@ app/src/main/java/com/shibill/app/
 │   └── theme/                 设计令牌（颜色、字号、间距、圆角、动效）
 └── util/                      AmountFormat / TimeUtils / Constants / RomCompat
 
-app/src/test/java/com/shibill/app/   单元测试（85 个用例）
+app/src/test/java/com/shibill/app/   单元测试（88 个用例）
 app/schemas/                         Room schema 历史（1~4.json 与 7.json，迁移比对依赖，勿删；5/6 中间快照未保留）
 tools/contrast_audit.py             配色对比度验收脚本
 ```
@@ -464,7 +464,7 @@ fingerprint = SHA1( appPackage | 金额(保留两位小数) | 商户 | occurred_
 | 导入器 | 输入 | 要点 |
 | --- | --- | --- |
 | `AlipayCsvImporter` | 支付宝官方 CSV | **GBK 编码**；先定位含「交易时间」的表头行；只导入收/支 ∈ {收入, 支出} 且状态非「关闭/失败」的行 |
-| `WeChatXlsxImporter` | 微信官方 xlsx | 用自研的 `XlsxReader` 读取；金额形如 `¥25.00` 需剥掉货币符号；收/支为 `/` 的行跳过 |
+| `WeChatXlsxImporter` | 微信官方 xlsx | 用自研的 `XlsxReader` 读取；时间列可能是 Excel 序列日期（如 `46380.401956`），需由 `TimeUtils.parseExcelSerialDateTime` 转换；金额形如 `¥25.00` 需剥掉货币符号；收/支为 `/` 的行跳过；仅跳过状态含「失败」的行（「已全额退款」的退款行须保留） |
 
 两者都：用**支付宝/微信的真实包名**生成指纹（便于与自动记账交叉去重）、`source = IMPORT`、分类输入 = `商户 + 备注`。
 
@@ -512,7 +512,7 @@ fingerprint = SHA1( appPackage | 金额(保留两位小数) | 商户 | occurred_
 
 ## 11. 测试与验收
 
-单元测试共 **85 个用例**，全部是纯 JVM 测试（`RuleEngine`、`PaymentHint`、`CategoryGridLayout` 不依赖 Android，可脱离设备运行）。
+单元测试共 **88 个用例**，全部是纯 JVM 测试（`RuleEngine`、`PaymentHint`、`CategoryGridLayout`、导入器不依赖 Android，可脱离设备运行）。
 
 | 测试文件 | 用例数 | 覆盖内容 |
 | --- | --- | --- |
@@ -523,6 +523,7 @@ fingerprint = SHA1( appPackage | 金额(保留两位小数) | 商户 | occurred_
 | `parse/ClassifierTest.kt` | 10 | 关键词分类、优先级、未分类兜底 |
 | `parse/DeduplicatorTest.kt` | 10 | 指纹构成、同分钟合并、跨通道去重、手动盐值 |
 | `util/UtilFormatTest.kt` | 11 | 金额格式化/解析、时间格式化与解析 |
+| `data/backup/BillImportersTest.kt` | 3 | 微信 xlsx 的 Excel 序列日期与退款行保留、支付宝 GBK CSV 解析、序列日期边界值 |
 
 `parse/TestDoubles.kt` 提供内存版 `FakeRuleDao` 等替身，让测试走**生产路径**（`engine.parse(event)`）而非纯函数重载。
 
@@ -604,7 +605,7 @@ adb shell dumpsys notification --noredact | grep -A 20 com.tencent.mm
 5. **通知只读三个字段。** 未读 `EXTRA_SUB_TEXT` / `EXTRA_TEXT_LINES`，某些通知形态可能读不全。
 6. **跨渠道重复记账**（微信 + 银行各一条通知）：默认配置下**不会**发生——银行 App 既不在监控集合内、也没有规则。只有用户同时「把银行包名加进监控」且「新建了对应规则」才可能触发。
 7. **`PressableCard` 全项目未被引用**，属遗留死代码（仅说明，未删除）。
-8. `versionName = 0.1.5`，`GithubReleaseChecker` 只做点分数字比较；若要引入 `-alpha` / `-beta` 后缀，需先扩展其版本比较逻辑。
+8. `versionName = 0.1.6`，`GithubReleaseChecker` 只做点分数字比较；若要引入 `-alpha` / `-beta` 后缀，需先扩展其版本比较逻辑。
 9. 根目录的 `ui-directions.html` / `.png` 与 `app-icon.png` 是历史设计稿归档，非运行时代码。
 
 ---

@@ -74,12 +74,13 @@ class WeChatXlsxImporter(
                 skipped++
                 continue
             }
-            if (statusText.contains("失败") || statusText.contains("退款")) {
+            if (statusText.contains("失败")) {
                 skipped++
                 continue
             }
 
             val occurredAt = TimeUtils.parseDateTime(timeText)
+                ?: timeText.toDoubleOrNull()?.let { TimeUtils.parseExcelSerialDateTime(it) }
             val amount = AmountFormat.parse(amountText)?.takeIf { it > 0.0 }
             if (occurredAt == null || amount == null) {
                 skipped++
@@ -88,7 +89,7 @@ class WeChatXlsxImporter(
 
             val merchant = cell(idxCounterparty)
             val note = listOf(cell(idxType), cell(idxItem), cell(idxRemark))
-                .filter { it.isNotBlank() }
+                .filter { it.isNotBlank() && it != "/" }
                 .joinToString("；")
 
             val categoryText = listOf(merchant, note).filter { it.isNotBlank() }.joinToString(" ")

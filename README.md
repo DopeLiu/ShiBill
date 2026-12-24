@@ -73,7 +73,7 @@ App 内的「设置 → 保活设置」可以逐项检查这三项状态并直�
 | 项 | 值 |
 | --- | --- |
 | 应用 ID | `com.shibill.app` |
-| 版本 | 0.1.5（测试版，versionCode 6） |
+| 版本 | 0.1.6（测试版，versionCode 7） |
 | minSdk / targetSdk | 26 / 35 |
 
 ---
